@@ -25,10 +25,14 @@ REDIS_HOST = '20.46.50.39'
 REDIS_PORT = 6379
 KEY_PAIR_TO_BASE = "PAIR_TO_BASE_VAULT" 
 
-MODEL_PATH = "/home/proxy1/UBUNTUPARSER/SERVER/gan_discriminator_final3_2.pth"
-SEQ_LEN = 3 
+MODEL_PATH = "/home/proxy1/UBUNTUPARSER/SERVER/discriminator_t3.pth"
+SEQ_LEN = 3
 NUM_FEATURES = 17
 HIDDEN_DIM = 64 
+
+# <<< ADDED THRESHOLD >>>
+# Adjust this based on your training results (e.g. if your dynamic threshold was 0.8, use that)
+THRESHOLD = 0.5 
 
 # Feature Ordering
 FEATURE_ORDER = [
@@ -225,6 +229,10 @@ if __name__ == "__main__":
     # 4. Iterate and Predict
     valid_count = 0
     skipped_count = 0
+    
+    # <<< ADDED COUNTERS >>>
+    rug_pull_count = 0
+    safe_pool_count = 0
 
     for b_vault in base_vaults:
         if not b_vault: continue
@@ -242,6 +250,13 @@ if __name__ == "__main__":
                     prediction = model(input_tensor)
                     score = prediction.item()
                 
+                # <<< ADDED COUNTING LOGIC >>>
+                is_rug_pull = score > THRESHOLD
+                if is_rug_pull:
+                    rug_pull_count += 1
+                else:
+                    safe_pool_count += 1
+                
                 # --- REVERSE LOOKUP ---
                 pool_address = vault_to_pool_map.get(b_vault, None)
                 
@@ -253,6 +268,7 @@ if __name__ == "__main__":
                         # Construct Final JSON
                         result_json = {
                             "pool_address": pool_address,
+                            "status": "RUG_PULL" if is_rug_pull else "SAFE", # Added status label
                             "confidence_score": round(score, 6),
                             "metadata": metadata
                         }
@@ -266,7 +282,7 @@ if __name__ == "__main__":
                         time.sleep(0.2)
                     else:
                         # If API fails, maybe print basic info?
-                        print(f"⚠️ Metadata not found for {pool_address}")
+                        print(f"⚠️ Metadata not found for {pool_address} (Score: {score:.4f})")
                         skipped_count += 1
                 else:
                     # print(f"⚠️ Unknown Pool Address for Vault: {b_vault}")
@@ -280,3 +296,7 @@ if __name__ == "__main__":
     print(f"✅ Finished.")
     print(f"Processed: {valid_count}")
     print(f"Skipped:   {skipped_count} (Rows < 3, Missing Data, or API Fail)")
+    print("-" * 30)
+    print(f"🚨 RUG PULLS DETECTED: {rug_pull_count}")
+    print(f"🛡️ SAFE POOLS DETECTED: {safe_pool_count}")
+    print("-" * 30)
