@@ -31,19 +31,18 @@
 
 // --- SHARED MEMORY CONFIG ---
 const char* SHM_NAME = "solana_json_shm";
-const size_t SHM_SIZE = 10 * 1024 * 1024; // 10MB
+const size_t SHM_SIZE = 15 * 1024 * 1024; // 10MB
 
 // --- PROXY CONFIGURATION ---
 const std::string PROXY_NAME = "proxy1"; // <--- CHANGE THIS per machine (proxy2, proxy3...)
-const std::string POOL_SERVER_URL = "http://20.46.50.39:8080/new_pools";
-
+const std::string POOL_SERVER_URL = "http://20.193.251.245:8080/new_pools"; 
 // Offsets
 const size_t FLAG_OFFSET = 0;
 const size_t SIZE_OFFSET = 1;
 const size_t DATA_OFFSET = 9;
 
 // Flight Server
-const std::string FLIGHT_SERVER_URI = "grpc://20.46.50.39:8815";
+const std::string FLIGHT_SERVER_URI = "grpc://20.193.251.245:8815";
 
 using json = nlohmann::json;
 

@@ -58,7 +58,7 @@ class SolanaFlightServer(flight.FlightServerBase):
         if self.rw_conn is None:
             return
 
-        # Matches the schema you provided
+        # --- CHANGED: Added 'signer' to schema ---
         create_table_sql = """
         CREATE TABLE IF NOT EXISTS transactions (
             timestamp BIGINT,
@@ -70,7 +70,8 @@ class SolanaFlightServer(flight.FlightServerBase):
             base_vault VARCHAR,
             quote_vault VARCHAR,
             base_price DOUBLE PRECISION,
-            quote_price DOUBLE PRECISION
+            quote_price DOUBLE PRECISION,
+            signer VARCHAR
         );
         """
         try:
@@ -191,31 +192,29 @@ class SolanaFlightServer(flight.FlightServerBase):
                         mask_quote_m = df['mint'].isin(quote_m_set)
                         df['quoteMint'] = df['mint'].where(mask_quote_m, None)
 
-                    # --- STEP 4: PREPARE FOR DATABASE (CRITICAL FIXES) ---
+                    # --- STEP 4: PREPARE FOR DATABASE ---
                     
                     # 1. Rename Columns to match SQL (snake_case)
-                    # We map the Pandas names (Left) to DB names (Right)
                     rename_map = {
                         'baseVault': 'base_vault',
                         'quoteVault': 'quote_vault',
-                        # If you have these columns in DB, rename them too. 
-                        # Based on your CREATE TABLE, you don't have 'base_mint', 
-                        # so we won't rename/include them to avoid errors.
                     }
                     df.rename(columns=rename_map, inplace=True)
 
                     # 2. Define the exact columns your DB expects (snake_case)
+                    # --- CHANGED: Added 'signer' to the list ---
                     final_db_cols = [
                         'timestamp', 'wallet', 'signature', 'mint',
                         'pre_balance', 'post_balance',
-                        'base_vault', 'quote_vault',  # Correct SQL names
-                        'base_price', 'quote_price'
+                        'base_vault', 'quote_vault',
+                        'base_price', 'quote_price',
+                        'signer'  # <--- NEW COLUMN
                     ]
 
                     # 3. Filter Columns safely
                     valid_cols = [c for c in final_db_cols if c in df.columns]
                     
-                    # 4. Create a CLEAN COPY (Fixes SettingWithCopyWarning)
+                    # 4. Create a CLEAN COPY
                     final_df = df[valid_cols].copy()
 
                     # --- STEP 5: Write to RisingWave ---

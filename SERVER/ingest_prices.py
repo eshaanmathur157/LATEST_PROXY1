@@ -137,11 +137,11 @@ import time
 import sys
 
 # --- Configuration ---
-REDIS_HOST = '20.46.50.39'
+REDIS_HOST = '20.193.251.245'
 REDIS_PORT = 6379
 
 # HTTP Queue Config
-QUEUE_SERVER_URL = "http://20.46.50.39:8080/new_pools"
+QUEUE_SERVER_URL = "http://20.193.251.245:8080/new_pools"
 MY_QUEUE_NAME = "ingest_price_event_queue"  # Must match the Flask server config
 
 # Redis Keys
@@ -158,9 +158,9 @@ price_history_map = {}
 # { 'pool_addr': { 'base_vault': '...', 'quote_vault': '...' } }
 pool_metadata_map = {
     # Pre-seeding with your hardcoded examples if needed, otherwise empty
-    "8P2kKPp3s38CAek2bxALLzFcooZH46X8YyLckYp6UkVt": {"base_vault": None, "quote_vault": None},
-    "CTDpCZejs8oi4dwGNqYZgHxr8GRj86PSMGsAz3cgKPYq": {"base_vault": None, "quote_vault": None},
-    "8Lq7gz2aEzkMQNfLpYmjv3V8JbD26LRbFd11SnRicCE6": {"base_vault": None, "quote_vault": None}
+    # "8P2kKPp3s38CAek2bxALLzFcooZH46X8YyLckYp6UkVt": {"base_vault": None, "quote_vault": None},
+    # "CTDpCZejs8oi4dwGNqYZgHxr8GRj86PSMGsAz3cgKPYq": {"base_vault": None, "quote_vault": None},
+    # "8Lq7gz2aEzkMQNfLpYmjv3V8JbD26LRbFd11SnRicCE6": {"base_vault": None, "quote_vault": None}
 }
 
 # Initialize Redis (Sync)

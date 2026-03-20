@@ -10,13 +10,13 @@ from multiprocessing import shared_memory, Queue, Process
 import redis.asyncio as aioredis  # Async Redis for the consumer
 
 # --- Configuration ---
-REDIS_CMD_HOST = '20.46.50.39' # Listener (Remote Orchestrator)
-REDIS_DATA_HOST = '20.46.50.39' # Writer (Local Data Storage)
+REDIS_CMD_HOST = '20.193.251.245' # Listener (Remote Orchestrator)
+REDIS_DATA_HOST = '20.193.251.245' # Writer (Local Data Storage)
 REDIS_PORT = 6379
 
 # --- NEW: HTTP Server Config ---
 # Ensure this matches the port your Flask server is running on (5000 or 8080)
-POOL_SERVER_URL = "http://20.46.50.39:8080/pool_update"
+POOL_SERVER_URL = "http://20.193.251.245:8080/pool_update"
 
 CHANNEL_NAME = 'start-work'
 PUBLISH_CHANNEL = 'pool-monitor'
@@ -27,7 +27,7 @@ NUM_WORKERS = 6
 
 # --- Shared Memory Config ---
 SHM_NAME = "solana_json_shm"
-SHM_SIZE = 10 * 1024 * 1024  # 10MB
+SHM_SIZE = 15 * 1024 * 1024  # 10MB
 FLAG_OFFSET = 0
 SIZE_OFFSET = 1
 DATA_OFFSET = 9

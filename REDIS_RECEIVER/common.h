@@ -101,14 +101,16 @@ struct ThreadLocalBuilders {
     arrow::StringBuilder mint_builder;
     arrow::StringBuilder pre_balance_builder;
     arrow::StringBuilder post_balance_builder;
-
-    // Helper to append a full row
+    arrow::StringBuilder signer_builder; // <--- ADD THIS LINE
+    
+    // Update the method signature
     void AppendRow(
         std::string_view wallet,
         const std::string& signature,
         std::string_view mint,
         std::string_view pre,
-        std::string_view post
+        std::string_view post,
+        std::string_view signer // <--- ADD THIS ARGUMENT
     );
 };
 

@@ -34,17 +34,22 @@ const std::vector<size_t>& SkipMapBuilder::getSkipMap() const {
     return m_skipMap;
 }
 
-// --- ThreadLocalBuilders Method Definition (Unchanged) ---
+// --- MODIFIED: ThreadLocalBuilders Method Definition ---
 void ThreadLocalBuilders::AppendRow(
     std::string_view wallet,
     const std::string& signature,
     std::string_view mint,
     std::string_view pre,
-    std::string_view post
+    std::string_view post,
+    std::string_view signer // <--- CHANGED: Added signer arg
 ) {
     (void)tx_wallet_builder.Append(wallet);
     (void)signature_builder.Append(signature);
     (void)mint_builder.Append(mint);
+    
+    // Append Signer
+    (void)signer_builder.Append(signer); // <--- CHANGED: Append signer
+
     if (pre.empty()) {
         (void)pre_balance_builder.AppendNull();
     } else {
@@ -251,32 +256,35 @@ std::vector<TxKeyViews> find_transaction_views(
     return transaction_views;
 }
 
-// --- HELPER: Define Output Schema for Flight ---
+// --- MODIFIED: Define Output Schema for Flight ---
 std::shared_ptr<arrow::Schema> GetOutputSchema() {
     return arrow::schema({
         arrow::field("wallet", arrow::utf8()),
         arrow::field("signature", arrow::utf8()),
         arrow::field("mint", arrow::utf8()),
+        arrow::field("signer", arrow::utf8()), // <--- CHANGED: Added signer field
         arrow::field("pre_balance", arrow::utf8()),
         arrow::field("post_balance", arrow::utf8())
     });
 }
 
-// --- HELPER: Flush Builders to Flight (Sends Block Time in Metadata) ---
+// --- MODIFIED: Flush Builders to Flight ---
 arrow::Status FlushBuildersToFlight(
     ThreadLocalBuilders& builders,
     arrow::flight::FlightStreamWriter* writer,
-    const std::string& block_time_str // <--- Renamed for clarity
+    const std::string& block_time_str
 ) {
     std::shared_ptr<arrow::Array> wallet_arr;
     std::shared_ptr<arrow::Array> sig_arr;
     std::shared_ptr<arrow::Array> mint_arr;
+    std::shared_ptr<arrow::Array> signer_arr; // <--- CHANGED: Added signer array
     std::shared_ptr<arrow::Array> pre_arr;
     std::shared_ptr<arrow::Array> post_arr;
 
     ARROW_RETURN_NOT_OK(builders.tx_wallet_builder.Finish(&wallet_arr));
     ARROW_RETURN_NOT_OK(builders.signature_builder.Finish(&sig_arr));
     ARROW_RETURN_NOT_OK(builders.mint_builder.Finish(&mint_arr));
+    ARROW_RETURN_NOT_OK(builders.signer_builder.Finish(&signer_arr)); // <--- CHANGED: Finish signer builder
     ARROW_RETURN_NOT_OK(builders.pre_balance_builder.Finish(&pre_arr));
     ARROW_RETURN_NOT_OK(builders.post_balance_builder.Finish(&post_arr));
 
@@ -287,16 +295,12 @@ arrow::Status FlushBuildersToFlight(
     auto batch = arrow::RecordBatch::Make(
         base_schema,
         wallet_arr->length(),
-        {wallet_arr, sig_arr, mint_arr, pre_arr, post_arr}
+        {wallet_arr, sig_arr, mint_arr, signer_arr, pre_arr, post_arr} // <--- CHANGED: Added signer_arr
     );
 
     if (batch->num_rows() > 0) {
-        // 3. Create Metadata Buffer with Block Time
-        // Key is still "timestamp" so Python picks it up automatically
         std::string meta_payload = "timestamp:" + block_time_str;
         std::shared_ptr<arrow::Buffer> meta_buffer = arrow::Buffer::FromString(meta_payload);
-        
-        // 4. Send Batch WITH Metadata
         ARROW_RETURN_NOT_OK(writer->WriteWithMetadata(*batch, meta_buffer));
     }
     return arrow::Status::OK();
@@ -306,7 +310,7 @@ arrow::Status FlushBuildersToFlight(
 void process_transactions_parallel(
     const std::vector<TxKeyViews>& transaction_views,
     const HotAddressLookups& hot_addresses,
-    const std::string& block_time_str, // <--- Renamed: Pass your found blockTime here
+    const std::string& block_time_str,
     const std::string& flight_server_uri,
     std::atomic<size_t>& pool_tx_counter
 ) {
@@ -316,7 +320,7 @@ void process_transactions_parallel(
     std::vector<std::thread> threads;
     size_t num_transactions = transaction_views.size();
     size_t chunk_size = (num_transactions + num_threads - 1) / num_threads;
-    const std::string data_center_index = "-2";
+    const std::string data_center_index = "-1";
 
     const int64_t BATCH_SIZE_THRESHOLD = 10000;
 
@@ -370,6 +374,14 @@ void process_transactions_parallel(
             int current_index = 0;
 
             parse_string_array(tx_views.accountKeys_view, address_strings);
+            
+            // --- CHANGED: Extract Signer (First account in keys) ---
+            std::string_view current_signer;
+            if (!address_strings.empty()) {
+                current_signer = address_strings[0];
+            }
+            // -----------------------------------------------------
+
             for (const auto& addr : address_strings) {
                 const uint64_t hash = XXH3_64bits_withSeed(addr.data(), addr.length(), 0);
                 if (hot_addresses.pool_hashes.count(hash)) index_to_hot_addr_map[current_index] = hot_addresses.hash_to_addr_map.at(hash);
@@ -392,7 +404,6 @@ void process_transactions_parallel(
             parse_token_balance_array(tx_views.preTokenBalances_view, tx_map, true, index_to_hot_addr_map);
             parse_token_balance_array(tx_views.postTokenBalances_view, tx_map, false, index_to_hot_addr_map);
 
-            // Use the block_time_str in the signature generation
             std::string signature = block_time_str + "-" + std::to_string(tx_idx) + data_center_index;
             for (const auto& owner_pair : tx_map) {
                 const std::string_view& owner_wallet = owner_pair.first;
@@ -401,13 +412,13 @@ void process_transactions_parallel(
                     const BalancePair& balances = mint_pair.second;
 
                     if (!balances.pre.empty() || !balances.post.empty()) {
-                        builders.AppendRow(owner_wallet, signature, mint, balances.pre, balances.post);
+                        // --- CHANGED: Pass current_signer to AppendRow ---
+                        builders.AppendRow(owner_wallet, signature, mint, balances.pre, balances.post, current_signer);
                     }
                 }
             }
 
             if (builders.tx_wallet_builder.length() >= BATCH_SIZE_THRESHOLD) {
-                // Pass block_time_str to Flush
                 arrow::Status status = FlushBuildersToFlight(builders, writer.get(), block_time_str);
                 if (!status.ok()) {
                      std::cerr << "Thread " << thread_id << " Write Error: " << status.ToString() << std::endl;
@@ -417,7 +428,6 @@ void process_transactions_parallel(
         }
 
         if (builders.tx_wallet_builder.length() > 0) {
-             // Pass block_time_str to Final Flush
              arrow::Status status = FlushBuildersToFlight(builders, writer.get(), block_time_str);
              if (!status.ok()) {
                  std::cerr << "Thread " << thread_id << " Final Flush Error: " << status.ToString() << std::endl;
